@@ -19,3 +19,4 @@ Answers are cached per dump in `~/.cache/pcsx2-upscaler/usage/<GAME>/plugin_skip
 | File | Game | Rules |
 |---|---|---|
 | `SLUS-20811.py` | Need for Speed: Underground | Skips scratch video memory dumped as textures, and car body skins (one per car/paint/vinyl combination, endless and about 5.6 MB each upscaled) |
+| `SLUS-20267.py` | .hack//Infection | Skips the HUD map pieces (thin brown lines on a transparent background, which turn blobby upscaled) |
