@@ -19,6 +19,7 @@ A workflow that upscales a PCSX2 game's dumped textures 4x and writes them as BC
 
 - **Only what's missing:** a dump counts as replaced if a file with the same name (any extension) exists anywhere under `replacements/`, including texture-pack subfolders. Downloaded packs are never overwritten, and an interrupted run continues where it stopped.
 - **Skip list:** textures named in `<textures>/<GAME>/skip.txt` are never upscaled, and any existing replacement for them under `replacements/` (pack subfolders included) is deleted on each run, so the game shows the original texture.
+- **Text left out (optional):** with `--no-text`, textures with text are never upscaled, and this script's earlier replacements of them are deleted, so the game shows the original lettering. Texture-pack files for them are kept. Whether a dump has text is cached in `~/.cache/pcsx2-upscaler/usage/<GAME>/text.json`, so each dump is only read once (again after `textdet.py` changes).
 - **Game plugins:** a game can have a plugin, `plugins/<GAME>.py`, with rules only that game needs, loaded automatically. For now plugins can leave textures unreplaced by inspecting them (see [plugins/README.md](plugins/README.md)). Need for Speed: Underground's skips scratch video memory dumped as textures and car body skins, which the game builds anew for every paint and vinyl combination.
 - **Second pass for close-up textures:** if the game has been measured with `texture_usage.py` (see below), textures seen magnified 3.3x or more (see "closest" below) whose 4x replacement is 512 px or smaller are upscaled 4x again, to 16x the dump. The 16x is only kept if it visibly changes the texture at that view (mean luminance change of at least 3/255; flat textures, glows and gradients gain nothing), otherwise the 4x stays and the texture is recorded in `~/.cache/pcsx2-upscaler/usage/<GAME>/boost_rejected.json` with the magnification it was judged at. It's only tried again once seen at least 25% more magnified (`BOOST_RETRY_MAG`), since a closer view can make the 16x worth it. 16x replacements of textures that no longer qualify go back to 4x. Only this script's own replacements are touched, never pack files.
 
@@ -57,10 +58,12 @@ In PCSX2, under **Settings → Graphics → Texture Replacement**:
 ## Usage
 
 ```bash
-.venv/bin/python pcsx2_upscale.py [textures_dir]    # default: ~/.config/PCSX2/textures
+.venv/bin/python pcsx2_upscale.py [--no-text] [textures_dir]    # default: ~/.config/PCSX2/textures
 ```
 
 Pick a game from the list (names come from PCSX2's game list). The script first sorts every dump without a replacement into text and non-text, then upscales each group with its model.
+
+With `--no-text`, only textures without text are upscaled. Before that, every dump of the game is checked for text (the first time only), and the replacements this script made earlier for textures with text are deleted. Running without the flag later upscales them again.
 
 ### Leaving textures unreplaced
 

@@ -53,14 +53,16 @@ class Run(unittest.TestCase):
     def size(self, name):
         return u.dds_size(self.game / "replacements" / f"{name}.dds")
 
-    def run_main(self, classifier_error=None, cutout_error=None):
+    def run_main(self, classifier_error=None, cutout_error=None, args=()):
         classified = self.classified = []
+        read = self.read = []
 
         class Detector:
             def __init__(self, use_cuda):
                 pass
 
             def has_text(self, im):
+                read.append(im.width)
                 return im.width == 40
 
         class Upscaler:
@@ -104,7 +106,7 @@ class Run(unittest.TestCase):
                 mock.patch.object(material, "CutoutClassifier", Cutouts), \
                 mock.patch.object(material.MaterialDetail, "apply", autospec=True,
                                   side_effect=material.MaterialDetail.apply) as apply, \
-                mock.patch("sys.argv", ["pcsx2_upscale.py", str(self.game.parent)]), contextlib.redirect_stdout(out):
+                mock.patch("sys.argv", ["pcsx2_upscale.py", *args, str(self.game.parent)]), contextlib.redirect_stdout(out):
             u.main()
         self.calls = apply.call_args_list
         return out.getvalue()
@@ -276,6 +278,34 @@ class Run(unittest.TestCase):
         (self.game / "skip.txt").write_text("bbbb-*\n")
         self.run_main()
         self.assertFalse((self.game / "replacements" / "bbbb-1111-00000013.dds").exists())
+
+    def test_no_text_removes_own_text_replacements_and_keeps_packs(self):
+        self.run_main()
+        text = self.game / "replacements" / "cccc-1111-00000013.dds"
+        self.assertTrue(text.is_file())
+        pack = self.game / "replacements" / "pack"
+        pack.mkdir()
+        (pack / "cccc-1111-00000013.dds").write_bytes(b"pack")
+        out = self.run_main(args=["--no-text"])
+        self.assertIn("Removed 1 earlier replacements of textures with text", out)
+        self.assertFalse(text.exists())
+        self.assertEqual((pack / "cccc-1111-00000013.dds").read_bytes(), b"pack")
+        self.assertTrue((self.game / "replacements" / "bbbb-1111-00000013.dds").is_file())
+        detail = json.loads((self.root / "cache" / "TEST-00000" / "detail.json").read_text())
+        self.assertNotIn("cccc-1111-00000013", detail)
+
+    def test_no_text_never_upscales_text(self):
+        out = self.run_main(args=["--no-text"])
+        self.assertIn("1 textures with text are left unreplaced", out)
+        self.assertFalse((self.game / "replacements" / "cccc-1111-00000013.dds").exists())
+        self.assertEqual(self.size("bbbb-1111-00000013"), (192, 192))
+        self.assertIn("0 to upscale", self.run_main(args=["--no-text"]))
+
+    def test_text_is_looked_for_once_per_dump(self):
+        self.run_main()
+        self.assertEqual(sorted(self.read), [40, 48, 64, 64])
+        self.run_main(args=["--no-text"])
+        self.assertEqual(self.read, [])
 
 
 if __name__ == "__main__":

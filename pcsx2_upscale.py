@@ -19,7 +19,10 @@ If texture_usage.py has measured the game (<textures>/<GAME>/usage.json), textur
 second 4x pass (16x the dump in total), kept only if it visibly adds detail; 16x replacements of textures that no
 longer qualify go back to 4x. See BOOST_* below.
 
-Usage: pcsx2_upscale.py [textures_dir]      (default: ~/.config/PCSX2/textures)
+With --no-text, textures with text are left out: they aren't upscaled, and the replacements this script made for
+them earlier are deleted (texture-pack files are kept), so the game shows the original lettering.
+
+Usage: pcsx2_upscale.py [--no-text] [textures_dir]      (default: ~/.config/PCSX2/textures)
 """
 import argparse
 import collections
@@ -57,6 +60,7 @@ DEFAULT_TEXTURES = Path.home() / ".config" / "PCSX2" / "textures"
 IMAGE_EXTS = (".png", ".jpg", ".jpeg", ".webp", ".bmp", ".dds")
 SKIP_FILE = "skip.txt"  # per game: textures to leave unreplaced, one name per line
 DETAIL_FILE = "detail.txt"  # per game: "<texture> <material or none>" per line, overrides the classifiers
+TEXT_CACHE = "text.json"  # per game, in USAGE_CACHE: whether each dump has text, redone when textdet.py changes
 DETAIL_RECORD = "detail.json"  # per game, in USAGE_CACHE: the detail each of this script's replacements got
 USAGE_FILE = "usage.json"  # per game: how often each texture is drawn, written by texture_usage.py
 USAGE_CACHE = Path.home() / ".cache" / "pcsx2-upscaler" / "usage"
@@ -399,6 +403,50 @@ def game_skip_list(game: Path, verbose: bool = False) -> SkipList:
     return skip
 
 
+def find_text(game: Path, files: list[Path], cuda: bool) -> set[Path]:
+    """The files with readable text. Answers are cached per dump in USAGE_CACHE/<GAME>/text.json and recomputed
+    whenever textdet.py changes."""
+    cache_file = USAGE_CACHE / game.name / TEXT_CACHE
+    version = hashlib.sha1((ROOT / "textdet.py").read_bytes()).hexdigest()
+    try:
+        cache = json.loads(cache_file.read_text())
+        answers = cache["answers"] if cache.get("version") == version else {}
+    except (OSError, ValueError, KeyError):
+        answers = {}
+    todo = [p for p in files if p.stem not in answers]
+    if todo:
+        t0 = time.perf_counter()
+        detector = TextDetector(use_cuda=cuda)
+        try:
+            for i, src in enumerate(todo, 1):
+                try:
+                    with Image.open(src) as im:
+                        answers[src.stem] = bool(detector.has_text(im))
+                except Exception:
+                    answers[src.stem] = False  # unreadable: fails (and is reported) when upscaled
+                print(f"\rLooking for text... {i}/{len(todo)}", end="", flush=True)
+        except KeyboardInterrupt:
+            save_json(cache_file, {"version": version, "answers": answers})
+            sys.exit("\nAborted.")
+        del detector
+        print(f"\rLooking for text: done ({time.perf_counter() - t0:.0f}s).{' ' * 12}")
+        save_json(cache_file, {"version": version, "answers": answers})
+    return {p for p in files if answers[p.stem]}
+
+
+def remove_own(repl_dir: Path, names: set[str], record: dict) -> int:
+    """Deletes this script's replacements (replacements/<name>.dds) of these textures; pack files are kept."""
+    removed = 0
+    for name in sorted(names):
+        p = repl_dir / f"{name}.dds"
+        if p.is_file():
+            p.unlink()
+            removed += 1
+            print(f"  removed {p.name}")
+        record.pop(name, None)
+    return removed
+
+
 def remove_skipped(repl_dir: Path, skip: SkipList) -> int:
     """Deletes replacements of skipped textures, wherever they are under replacements/."""
     if not skip or not repl_dir.is_dir():
@@ -522,7 +570,10 @@ def choose(prompt: str, options: list[str]) -> int:
 def main():
     ap = argparse.ArgumentParser(description="Upscale a PCSX2 game's dumped textures into BC7 .dds replacements.")
     ap.add_argument("textures_dir", nargs="?", type=Path, default=DEFAULT_TEXTURES)
-    textures = ap.parse_args().textures_dir.expanduser()
+    ap.add_argument("--no-text", action="store_true", help="leave textures with text unreplaced, and delete this "
+                    "script's earlier replacements of them")
+    args = ap.parse_args()
+    textures = args.textures_dir.expanduser()
 
     games = sorted(p for p in textures.iterdir() if p.is_dir()) if textures.is_dir() else []
     if not games:
@@ -559,6 +610,19 @@ def main():
         record = json.loads(record_file.read_text())
     except (OSError, ValueError):
         record = {}
+    no_text = 0
+    if args.no_text:  # text joins the skipped textures, but only this script's own replacements are deleted
+        init_onnxruntime()
+        with_text = find_text(game, [p for p in dumps if p.stem not in skip],
+                              "CUDAExecutionProvider" in ort.get_available_providers())
+        names = {p.stem for p in with_text}
+        if n := remove_own(repl_dir, names, record):
+            print(f"Removed {n} earlier replacements of textures with text.")
+            save_json(record_file, record)
+        skip.names |= names
+        skipped += sorted(with_text)
+        new = [p for p in new if p.stem not in names]
+        no_text = len(with_text)
     redo = detail_changed(dumps, repl_dir, skip, listed, record)  # redone like new ones
     new += redo
     rejected_file = USAGE_CACHE / game.name / BOOST_REJECTED
@@ -570,6 +634,8 @@ def main():
     boost, downgrade = plan_second_pass(game, dumps, repl_dir, skip, new_set, rejected)
     print(f"\n{titles.get(game.name, game.name)}: {len(dumps)} dumps, {len(dumps) - len(new) - len(skipped)} already "
           f"replaced, {len(skipped)} skipped, {len(new)} to upscale.")
+    if no_text:
+        print(f"--no-text: {no_text} textures with text are left unreplaced (counted as skipped).")
     if redo:
         print(f"{DETAIL_FILE}: {len(redo)} of them are redone with the material it now sets.")
     if boost:
@@ -605,21 +671,9 @@ def main():
 
     # Pass 1: sort the textures by whether they contain text.
     t_all = time.perf_counter()
-    detector = TextDetector(use_cuda=cuda)
-    text, other = [], []
-    try:
-        for i, src in enumerate(todo, 1):
-            try:
-                with Image.open(src) as im:
-                    (text if detector.has_text(im) else other).append(src)
-            except Exception:
-                other.append(src)  # unreadable: fails (and is reported) in pass 2
-            print(f"\rLooking for text... {i}/{len(todo)}", end="", flush=True)
-    except KeyboardInterrupt:
-        sys.exit("\nAborted.")
-    del detector
-    print(f"\rLooking for text: {len(text)} with text, {len(other)} without "
-          f"({time.perf_counter() - t_all:.0f}s).")
+    with_text = find_text(game, todo, cuda)
+    text, other = [p for p in todo if p in with_text], [p for p in todo if p not in with_text]
+    print(f"Text: {len(text)} with text, {len(other)} without.")
     surfaces: dict[Path, str] = {src: family for src, family in forced.items() if family}
     if forced:
         print(f"{DETAIL_FILE}: {len(surfaces)} get the material set there, {len(forced) - len(surfaces)} none.")
