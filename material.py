@@ -34,6 +34,7 @@ FAMILIES = {
     "fur": 0.14,        # and hair
     "cloth": 0.10,      # and tarps, awnings
 }
+STRENGTH = 0.7                   # scales every family's contrast above: 1 is the full, strong effect
 DIRECTIONAL = ("wood", "metal", "fur")  # the photo is turned to run the way the texture does
 SURFACE_MIN = 0.5                # probability of being a surface needed to add detail
 TARGET_SIDE = 1024               # photo grain needs room: surfaces are enlarged towards this short side,
@@ -266,7 +267,7 @@ class MaterialDetail:
         edge = np.hypot(cv2.Scharr(soft, -1, 1, 0), cv2.Scharr(soft, -1, 0, 1))[1:-1, 1:-1] / 32 * scale
         keep = _blur(np.clip(1.4 - edge / 60, 0.3, 1), scale / 2, modes)
 
-        out = rgb * np.exp(detail * FAMILIES[family] * keep)[..., None]
+        out = rgb * np.exp(detail * FAMILIES[family] * STRENGTH * keep)[..., None]
         out = np.clip(out + 0.5, 0, 255).astype(np.uint8)
         if mask is not None:  # fades out before the outline and never reaches past the solid part
             inner = cv2.resize(_core(mask).astype(np.float32), size)

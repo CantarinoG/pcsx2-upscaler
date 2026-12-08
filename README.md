@@ -105,7 +105,7 @@ An upscaler can only guess at detail that was never in the dump. With a `models/
 - These surfaces are saved at up to 8x the dump (towards 1024 px on the short side), as the detail needs the room. Those that get the second pass stay at 16x.
 - Each texture gets one of its family's photos, starting at its own offset, both derived from the texture's hash. So textures don't share a visible pattern, a rerun gives the same result, and palette variants of one texture get the same photo and offset.
 - A texture gets one family as a whole, so character sheets that mix skin, hair and clothes aren't split up. Cloth with text on it (banners, printed tarps) gets none, like all text.
-- It's a strong effect by design. Strengths are in `FAMILIES` at the top of `material.py`.
+- It's a strong effect by design, toned down to 70% by `STRENGTH` at the top of `material.py`; each family's own strength is in `FAMILIES`.
 - It applies to textures as they're upscaled. To add it to existing replacements made by this script, delete those and run again. Textures whose entry in `detail.txt` (below) changes are redone by themselves.
 - Without `models/material.onnx` and `models/cutout.onnx` the step is off.
 

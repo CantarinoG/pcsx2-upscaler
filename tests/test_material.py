@@ -110,7 +110,7 @@ class Detail(unittest.TestCase):
                 with self.subTest(photo=f"{family}/{name}"):
                     with mock.patch.object(self.detail, "choose", return_value=name):
                         y = np.asarray(self.apply(family), np.float32) @ material.LUMA
-                    self.assertAlmostEqual(float(np.log(y).std()) / strength, 1, delta=0.2)
+                    self.assertAlmostEqual(float(np.log(y).std()) / (strength * material.STRENGTH), 1, delta=0.2)
 
     def test_same_key_gives_identical_output(self):
         a, b = self.apply(key="same"), material.MaterialDetail().apply(self.flat, (64, 64), "concrete", TILING, "same")
