@@ -197,6 +197,21 @@ A second list follows with the most magnified textures.
 
 Without arguments it takes the two newest captures in `~/.config/PCSX2/videos/` and works out which one is upscaled (the sharper one). It lines them up roughly by their audio, so they can start a few frames apart, then frame by frame by the picture: a stutter while capturing drops or repeats a frame in one capture, and the upscaled capture skips or repeats a frame there to stay in step. It stops if the captures don't sound alike or drift too far apart (more than a quarter of a second). The sound is the original capture's. The video is written next to the captures as `<game>_comparison.mp4`.
 
+## Hand-made textures
+
+`import_custom.py` turns pictures made by hand, often JPEGs from an image editor, into replacements. Name each picture after the dump it replaces (`<hash>.jpeg`, `.png`, ...), put them in one folder and run:
+
+```bash
+.venv/bin/python import_custom.py PICTURES_DIR [--textures DIR] [--preview DIR]
+```
+
+Each picture is compared with its dump, found in any game under the textures folder, and fixed before it's saved as BC7 `.dds` with mipmaps:
+
+- **Brightness:** editors that flatten the PS2's alpha (128 = opaque) onto black save the picture darker, usually at half brightness. Pictures without alpha get a tone curve per channel that maps them back to the dump's tones. Dark tones are never lifted above the picture's overall gain, so blacks drawn deeper than the dump stay black.
+- **Opacity:** textures that are opaque in the game get alpha 128 throughout. Pictures with their own alpha keep it, capped at 128. Cut-outs saved without alpha, on black, get the dump's alpha scaled up, plus a soft key on near-black so edges drawn past the dump's outline still show.
+
+They're written to `replacements/custom/`, which `pcsx2_upscale.py` treats like a texture pack: it never overwrites, redoes or deletes them (only `skip.txt` does). An upscaled replacement of the same texture is deleted, so PCSX2 finds only one. `--preview` also saves the fixed pictures as `.png` for checking.
+
 ## Tests
 
 ```bash
@@ -217,6 +232,7 @@ They need no models, GPU or game: the models are replaced by stand-ins and the t
 | `texture_usage.py` | Texture usage sampling: indexes the textures, runs the session, prints the report |
 | `usage_agent.py` | Runs inside RenderDoc: launches PCSX2, captures frames, counts textures per frame |
 | `compare_video.py` | Comparison video from two captures of the same input recording |
+| `import_custom.py` | Hand-made textures: fixes their brightness and PS2 alpha, writes them as replacements |
 | `tests/` | Automated tests (see [Tests](#tests)) |
 | `plugins/` | Per-game rules (see [plugins/README.md](plugins/README.md)) |
 | `recommended_skips.csv` | Textures worth skipping, per game |
