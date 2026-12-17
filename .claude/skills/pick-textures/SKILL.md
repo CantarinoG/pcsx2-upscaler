@@ -1,15 +1,21 @@
 ---
 name: pick-textures
-description: Select a few texture dumps from a PCSX2 game by description (for example "the character pictures on the selection screen") and copy them into a folder, ready for web_edit.py. Use when the user wants to choose, find or collect textures from a game's dumps, or to prepare a custom-texture batch.
+description: Select a few textures from a PCSX2 game by description (for example "the character pictures on the selection screen") and export them as PNGs into a folder, ready for web_edit.py. Works from the upscaler's replacements by default. Use when the user wants to choose, find or collect textures from a game, or to prepare a custom-texture batch.
 ---
 
 # Pick textures from a game's dumps
 
-Dumps live in `~/.config/PCSX2/textures/<SERIAL>/dumps/<name>.png` (thousands per game, nothing says what each one
-is). The job is to find the ones that match the user's description by looking at them, and copy only those into a
-folder. The helper `.claude/skills/pick-textures/sheet.py` does the looking; the judgement is yours.
+A game has thousands of textures and nothing says what each one is. The job is to find the ones that match the user's
+description by looking at them, and export only those into a folder. The helper
+`.claude/skills/pick-textures/sheet.py` does the looking; the judgement is yours.
 
-All commands: `.venv/bin/python .claude/skills/pick-textures/sheet.py GAME <command>`. GAME is a serial or part of the
+By default the source is the upscaler's **replacements**, `~/.config/PCSX2/textures/<SERIAL>/replacements/<name>.dds`
+(BC7, so an image editor can't take them: the helper decodes them and exports PNG). Only the `.dds` files directly in
+that folder are listed, never `replacements/custom/`, which holds the user's own hand-made work. `--source dumps` reads
+the original dumps (`dumps/<name>.png`) instead; use it only if the user asks for the originals. Both have the same
+file names, so either way the results match their dump for `import_custom.py`.
+
+All commands: `.venv/bin/python .claude/skills/pick-textures/sheet.py GAME [--source dumps] <command>`. GAME is a serial or part of the
 title (`naruto`); with an ambiguous name it lists the candidates. Pictures are PNG files you can open with the Read tool.
 
 ## Steps
@@ -29,16 +35,20 @@ title (`naruto`); with an ambiguous name it lists the candidates. Pictures are P
    - Keep the list stable: the numbers are positions in the whole filtered list, so the same filters give the same
      numbers on every page. Changing a filter renumbers everything and replaces the remembered list, so pick before
      you change filters.
-   - Dumps are as PCSX2 saved them. Many are stored upside down, which is normal (the game flips them), so don't
+   - Textures are as PCSX2 saved them. Many are stored upside down, which is normal (the game flips them), so don't
      reject a picture for that.
    - Similar-looking dumps are common (the same character in several states). Pick what the description says, and
      mention near-duplicates you left out.
 
-4. **Copy.** `pick NUMBERS --to DIR`, with numbers like `2 13-14 16` (ranges allowed). It copies the files under their
-   own names, which is what `web_edit.py` and `import_custom.py` need: never rename them.
+4. **Export.** `pick NUMBERS --to DIR`, with numbers like `2 13-14 16` (ranges allowed). It writes `<name>.png` for each,
+   named like the texture, which is what `web_edit.py` and `import_custom.py` need: never rename them. The export
+   fixes what would otherwise confuse the editor: the PS2's alpha (128 = opaque) is stretched to the full range, so
+   nothing looks half see-through, and pictures with real transparency (cut-outs, cards with an empty margin) are
+   flattened onto black, which `import_custom.py` reads back best. The others are saved without alpha. The pictures
+   are the replacements' size (2x to 4x the dump's), so they are large.
 
-5. **Report.** Say how many were copied, to where, what size and kind they are, and what you left out and why. Show the
-   chosen ones in a quick contact sheet if the user might want to check (re-run `sheet` with the same filters).
+5. **Report.** Say how many were exported, to where, what size and kind they are, and what you left out and why. Show the
+   chosen ones in a quick contact sheet if the user might want to check (re-run `sheet` with the same filters and source).
 
 ## Then
 
