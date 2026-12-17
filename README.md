@@ -208,7 +208,7 @@ Without arguments it takes the two newest captures in `~/.config/PCSX2/videos/` 
 Each picture is compared with its dump, found in any game under the textures folder, and fixed before it's saved as BC7 `.dds` with mipmaps:
 
 - **Brightness:** editors that flatten the PS2's alpha (128 = opaque) onto black save the picture darker, usually at half brightness. Pictures without alpha get a tone curve per channel that maps them back to the dump's tones. Dark tones are never lifted above the picture's overall gain, so blacks drawn deeper than the dump stay black.
-- **Opacity:** textures that are opaque in the game get alpha 128 throughout. Pictures with their own alpha keep it, capped at 128. Cut-outs saved without alpha, on black, get the dump's alpha scaled up, plus a soft key on near-black so edges drawn past the dump's outline still show.
+- **Opacity:** textures that are opaque in the game get alpha 128 throughout. Pictures with their own alpha keep it, capped at 128 (an alpha channel that is fully opaque everywhere counts as none, as image apps often save it). Cut-outs saved without alpha, on black, get the dump's alpha scaled up, plus a soft key on near-black so edges drawn past the dump's outline still show.
 
 They're written to `replacements/custom/`, which `pcsx2_upscale.py` treats like a texture pack: it never overwrites, redoes or deletes them (only `skip.txt` does). An upscaled replacement of the same texture is deleted, so PCSX2 finds only one. `--preview` also saves the fixed pictures as `.png` for checking.
 
