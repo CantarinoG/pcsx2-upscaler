@@ -8,7 +8,7 @@ textures folder whose dumps/ holds that name. The picture is compared with the d
   The curve never lifts dark tones above the picture's overall (midtone) gain, so blacks the artist drew deeper
   than the dump stay black.
 - Opacity: textures that are opaque in the game get PS2 alpha 128 throughout. Pictures with their own alpha keep
-  it, capped at 128. Cut-outs saved without alpha, on black, get the dump's alpha scaled up, plus a soft key on
+  it, capped at 128 (an alpha channel that is fully opaque everywhere counts as none). Cut-outs saved without alpha, on black, get the dump's alpha scaled up, plus a soft key on
   near-black so edges drawn past the dump's outline still show.
 
 They're saved to <textures>/<GAME>/replacements/custom/<hash>.dds. pcsx2_upscale.py treats subfolders like
@@ -33,6 +33,7 @@ OPAQUE = 124              # dump alpha from this is opaque (PS2: 128)
 TONE_BIN = 8              # width of the tone bins the curve is fitted on
 TONE_MIN_PIXELS = 100     # bins with fewer dump pixels are ignored
 MIDTONE = 32              # bins from this tone set the picture's overall gain
+SOLID_ALPHA = 250         # a picture whose alpha is all at least this has no transparency of its own
 KEY_LOW, KEY_HIGH = 5, 20 # near-black key for cut-outs, on the picture as saved: clear up to LOW, opaque from HIGH
 
 
@@ -78,6 +79,8 @@ def fix(picture: Image.Image, dump: Image.Image) -> Image.Image:
     """The picture with brightness and PS2 alpha fixed against its dump (see the module docstring)."""
     dump = dump.convert("RGBA")
     has_alpha = picture.mode in ("RGBA", "LA", "PA") or (picture.mode == "P" and "transparency" in picture.info)
+    if has_alpha and np.asarray(picture.convert("RGBA"))[..., 3].min() >= SOLID_ALPHA:
+        has_alpha = False  # an alpha channel with nothing transparent in it, as image apps often save: ignore it
     orig = np.asarray(picture.convert("RGB"))
     rgb = orig
     da = np.asarray(dump)[..., 3]

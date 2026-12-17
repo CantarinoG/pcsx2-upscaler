@@ -57,6 +57,13 @@ class Fix(unittest.TestCase):
         pic = Image.new("RGBA", (64, 64), (100, 100, 100, 255))
         self.assertTrue((np.asarray(import_custom.fix(pic, dump))[..., 3] == 128).all())
 
+    def test_fully_opaque_alpha_counts_as_none(self):
+        """Image apps often save RGBA with alpha 255 everywhere: that is no transparency, so fix it like a JPEG."""
+        dump, pic = figure(darken=128 / 255)
+        a = import_custom.fix(pic, dump)
+        b = import_custom.fix(pic.convert("RGBA"), dump)
+        np.testing.assert_array_equal(np.asarray(a), np.asarray(b))
+
     def test_picture_alpha_is_kept_and_capped(self):
         dump, _ = figure()
         a = np.zeros((256, 256, 4), np.uint8)
