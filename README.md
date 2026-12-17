@@ -247,6 +247,7 @@ They need no models, GPU or game: the models are replaced by stand-ins and the t
 | `compare_video.py` | Comparison video from two captures of the same input recording |
 | `import_custom.py` | Hand-made textures: fixes their brightness and PS2 alpha, writes them as replacements |
 | `web_edit.py` | Edits a folder of pictures with a prompt in a web app and downloads the results |
+| `.claude/skills/pick-textures/` | Claude Code skill: picks textures from a game's dumps by description ("the character cards") into a folder for `web_edit.py` |
 | `tests/` | Automated tests (see [Tests](#tests)) |
 | `plugins/` | Per-game rules (see [plugins/README.md](plugins/README.md)) |
 | `recommended_skips.csv` | Textures worth skipping, per game |
