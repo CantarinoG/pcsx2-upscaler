@@ -50,7 +50,9 @@ class Fix(unittest.TestCase):
 
     def test_too_small_to_fit_keeps_tones(self):
         dump, pic = figure(size=16, darken=0.5)
-        np.testing.assert_array_equal(np.asarray(import_custom.fix(pic, dump))[..., :3], np.asarray(pic))
+        out = np.asarray(import_custom.fix(pic, dump))
+        shown = out[..., 3] == 128  # transparent pixels get the colour of the art next to them
+        np.testing.assert_array_equal(out[..., :3][shown], np.asarray(pic)[shown])
 
     def test_opaque_texture_gets_ps2_opaque(self):
         dump = Image.new("RGBA", (32, 32), (100, 100, 100, 128))
@@ -70,6 +72,49 @@ class Fix(unittest.TestCase):
         a[..., 3] = np.linspace(0, 255, 256, dtype=np.uint8)
         out = np.asarray(import_custom.fix(Image.fromarray(a), dump))[..., 3]
         np.testing.assert_array_equal(out, np.minimum(a[..., 3], 128))
+
+
+def on_backdrop(dump: Image.Image, pic: Image.Image, colour, noise=0) -> Image.Image:
+    """`pic` with the area the dump leaves clear filled with `colour`, plus +-`noise`."""
+    p = np.array(pic).astype(int)
+    clear = np.asarray(dump.getchannel("A").resize(pic.size, Image.Resampling.NEAREST)) == 0
+    jitter = np.random.default_rng(3).integers(-noise, noise + 1, p.shape) if noise else 0
+    p[clear] = (np.array(colour) + jitter)[clear] if noise else colour
+    return Image.fromarray(np.clip(p, 0, 255).astype(np.uint8))
+
+
+class Backdrop(unittest.TestCase):
+    def test_white_backdrop_is_clear(self):
+        dump, pic = figure()
+        out = np.asarray(import_custom.fix(on_backdrop(dump, pic, (255, 255, 255)), dump))
+        self.assertEqual(out[:40, :, 3].max(), 0)
+        self.assertEqual(out[80:-80, 80:-80, 3].min(), 128)
+
+    def test_noisy_grey_backdrop_is_clear(self):
+        dump, pic = figure()
+        out = np.asarray(import_custom.fix(on_backdrop(dump, pic, (128, 128, 128), noise=8), dump))
+        self.assertEqual(out[:40, :, 3].max(), 0)
+
+    def test_no_backdrop_fringe(self):
+        """Pixels showing the backdrop next to the art, clear or on the dump's soft edge, take the art's colour."""
+        dump, pic = figure()
+        p = np.array(pic)
+        p[p.max(-1) > 0] = (40, 60, 80)  # one flat colour, so the edge has a single colour to match
+        out = np.asarray(import_custom.fix(on_backdrop(dump, Image.fromarray(p), (255, 255, 255)), dump)).astype(int)
+        ring = out[59:64, 70:-70]  # just outside the figure's top edge (it starts at 64)
+        self.assertEqual(ring[:1, :, 3].max(), 0)
+        art = out[70, 128, :3]  # the art's colour after the tone fix
+        self.assertLessEqual(np.abs(ring[..., :3] - art).max(), 2)
+
+    def test_outline_blended_with_backdrop_is_unmixed(self):
+        """The outer pixel of a dark outline, half blended with white, becomes a half transparent outline pixel."""
+        dump, pic = figure()
+        p = np.array(on_backdrop(dump, pic, (255, 255, 255)))
+        p[60:64, 64:192] = (20, 20, 20)     # outline drawn just past the dump's edge (which starts at row 64)
+        p[59, 64:192] = (138, 138, 138)     # its anti-aliased outer pixel: half outline, half white
+        out = np.asarray(import_custom.fix(Image.fromarray(p), dump)).astype(int)[59, 80:176]
+        self.assertLessEqual(np.abs(out[:, 3] - 64).max(), 6)
+        self.assertLessEqual(out[:, :3].max(), 40)  # outline colour, not grey
 
 
 class Main(unittest.TestCase):
