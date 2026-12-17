@@ -212,6 +212,19 @@ Each picture is compared with its dump, found in any game under the textures fol
 
 They're written to `replacements/custom/`, which `pcsx2_upscale.py` treats like a texture pack: it never overwrites, redoes or deletes them (only `skip.txt` does). An upscaled replacement of the same texture is deleted, so PCSX2 finds only one. `--preview` also saves the fixed pictures as `.png` for checking.
 
+### Editing pictures in a web app
+
+`web_edit.py` edits a whole folder of pictures with an image editor on gemini.google.com and downloads the results, one chat per picture, so the same prompt is applied to each:
+
+```bash
+uv pip install --python .venv/bin/python playwright   # once; it uses your own Chromium
+.venv/bin/python web_edit.py PICTURES_DIR "make it look weathered" [--out DIR] [--limit N]
+```
+
+It opens Chromium with a profile of its own (`~/.local/share/pcsx2-upscaler-web-profile`); sign in to Google there the first time, ideally with a throwaway account. Results are saved as `<name>.png` in `PICTURES_DIR/edited` (or `--out`), at the size the app returns, so scale or crop them to the texture before use. Pictures that already have a result are skipped, so a run that stopped (the app's daily limit for free accounts, a closed window) just continues when started again.
+
+It drives the web page, not an API, so it breaks when the page changes (`--debug` prints what it sees), and automating a Google account may be against its terms. The names are the dump's, so the results go straight into `import_custom.py`.
+
 ## Tests
 
 ```bash
@@ -233,6 +246,7 @@ They need no models, GPU or game: the models are replaced by stand-ins and the t
 | `usage_agent.py` | Runs inside RenderDoc: launches PCSX2, captures frames, counts textures per frame |
 | `compare_video.py` | Comparison video from two captures of the same input recording |
 | `import_custom.py` | Hand-made textures: fixes their brightness and PS2 alpha, writes them as replacements |
+| `web_edit.py` | Edits a folder of pictures with a prompt in a web app and downloads the results |
 | `tests/` | Automated tests (see [Tests](#tests)) |
 | `plugins/` | Per-game rules (see [plugins/README.md](plugins/README.md)) |
 | `recommended_skips.csv` | Textures worth skipping, per game |
